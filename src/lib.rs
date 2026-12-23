@@ -51,7 +51,14 @@ fn build(init: fn() -> App) -> rune::App<App> {
         .on_close(leave)
         .on_quit(leave);
     #[cfg(not(target_arch = "wasm32"))]
-    let app = menus().into_iter().fold(app, rune::App::menu_item);
+    let app = menus()
+        .into_iter()
+        .fold(app, rune::App::menu_item)
+        .on_open_files(|s: &mut App, paths, tx| {
+            for path in paths.iter().filter(|p| p.is_file()) {
+                s.import_file(path, tx);
+            }
+        });
     app
 }
 
