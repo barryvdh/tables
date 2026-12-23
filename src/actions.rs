@@ -487,28 +487,39 @@ impl App {
             ..Default::default()
         };
         tx.open_file(options, |s: &mut Self, picked, tx| {
-            let Ok(Some(path)) = picked else { return };
-            let Ok(text) = std::fs::read(&path) else {
-                return;
-            };
-            let text = String::from_utf8_lossy(&text);
-            let sep = if path.extension().is_some_and(|e| e == "csv") {
-                ','
-            } else {
-                '\t'
-            };
-            let mut sheet = crate::engine::Sheet::default();
-            for (r, row) in delimited::read(&text, sep).iter().enumerate() {
-                for (c, input) in row.iter().enumerate().filter(|(_, i)| !i.is_empty()) {
-                    sheet.enter(Pos::new(c as u32, r as u32), input);
-                }
+            if let Ok(Some(path)) = picked {
+                s.import_file(&path, tx);
             }
-            sheet.header = true;
-            let title = path
-                .file_stem()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            s.new_doc(&title, sheet, tx);
         });
+    }
+
+    /// Makes a new table of a CSV or tab-separated file: one picked in Import CSV, or one Finder
+    /// opened with Tables.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn import_file(&mut self, path: &std::path::Path, tx: &mut Tx) {
+        let Ok(text) = std::fs::read(path) else {
+            return;
+        };
+        let text = String::from_utf8_lossy(&text);
+        let sep = if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("csv"))
+        {
+            ','
+        } else {
+            '\t'
+        };
+        let mut sheet = crate::engine::Sheet::default();
+        for (r, row) in delimited::read(&text, sep).iter().enumerate() {
+            for (c, input) in row.iter().enumerate().filter(|(_, i)| !i.is_empty()) {
+                sheet.enter(Pos::new(c as u32, r as u32), input);
+            }
+        }
+        sheet.header = true;
+        let title = path
+            .file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        self.new_doc(&title, sheet, tx);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
